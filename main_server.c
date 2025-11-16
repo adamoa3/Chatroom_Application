@@ -20,13 +20,13 @@
 #define DEFAULT "\x1b[0m"
 
 char* COLORS[5] = {BLUE, RED, GREEN, MAGENTA, CYAN};
-int num_users = 0;
+int color_avail[5] = {0, 0, 0, 0, 0};
 
 typedef struct _user {
     int fd;
+    int color_idx;
     pthread_t tid;
     char name[128];
-    char* color;
     char* ip_addr;
     struct _user* next;
 } user;
@@ -93,7 +93,7 @@ void print_clients(){
 }
 
 // uses fd to find correct user, copies name and color into provided buffers
-void get_info(int fd, char* name, char* color, char* ip_addr){
+void get_info(int fd, char* name, int* color_idx, char* ip_addr){
 
     if(head == NULL) error("Error: No clients connected.");
 
@@ -101,10 +101,22 @@ void get_info(int fd, char* name, char* color, char* ip_addr){
     while(cur != NULL){
         if(fd == cur->fd){
             strcpy(name, cur->name);
-            strcpy(color, cur->color);
+            *color_idx = cur->color_idx;
             strcpy(ip_addr, cur->ip_addr);
         }
         cur = cur->next;
+    }
+
+}
+
+// returns the index of first available color, marks it as taken
+int get_available_color(){
+
+    for(int i = 0; i < USER_LIMIT; i++){
+        if(color_avail[i] == 0){
+            color_avail[i] = 1;
+            return i;
+        }
     }
 
 }
@@ -116,9 +128,11 @@ void broadcast(int client_fd, char* message){
 
     // get name & color of sender
     char name[128];
-    char color[128];
+    int color_idx;
     char ip_addr[128];
-    get_info(client_fd, name, color, ip_addr);
+    get_info(client_fd, name, &color_idx, ip_addr);
+
+    char* color = COLORS[color_idx];
 
     // set up message
     char buffer[512];
@@ -193,8 +207,7 @@ void create_new_client(char name[128], int* client_fd, char* ip_addr){
     pthread_create(&receive_id, 0, thread_receive, (void*) client_fd);
     new_user->tid = receive_id;
 
-    new_user->color = malloc(strlen(COLORS[num_users]) + 1);
-    strcpy(new_user->color, COLORS[num_users]);
+    new_user->color_idx = get_available_color();
 
     new_user->ip_addr = malloc(strlen(ip_addr) + 1);
     strcpy(new_user->ip_addr, ip_addr);
@@ -202,8 +215,6 @@ void create_new_client(char name[128], int* client_fd, char* ip_addr){
     new_user->next = NULL;
 
     add_at_tail(new_user);
-
-    num_users++;
 
 }
 
