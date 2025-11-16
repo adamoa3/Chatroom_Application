@@ -1,0 +1,275 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+
+#define PORT_NUM 10000
+#define USER_LIMIT 5
+
+// escape codes for text colors
+#define BLUE "\x1b[34;1m"
+#define RED "\x1b[31;1m"
+#define GREEN "\x1b[32;1m"
+#define MAGENTA "\x1b[35;1m"
+#define CYAN "\x1b[36;1m"
+#define DEFAULT "\x1b[0m"
+
+char* COLORS[5] = {BLUE, RED, GREEN, MAGENTA, CYAN};
+int num_users = 0;
+
+typedef struct _user {
+    int fd;
+    pthread_t tid;
+    char name[128];
+    char* color;
+    char* ip_addr;
+    struct _user* next;
+} user;
+
+// use linked list to track all current clients
+user* head = NULL;
+user* tail = NULL;
+
+void error(char* msg){
+    perror(msg);
+    exit(EXIT_FAILURE);
+}
+
+// executes the name exchange between client and server
+void name_exchange(char name[128], int client_fd){
+
+    // get name
+    strcpy(name, "Please enter your name: ");
+    send(client_fd, name, strlen(name), 0);
+
+    memset(name, 0, 128);
+    recv(client_fd, name, 128, 0);
+
+    name[strlen(name) - 1] = 0;
+
+}
+
+// add new user to tail of linked list
+void add_at_tail(user* new_user){
+
+    if(head == NULL){
+        head = new_user;
+        tail = new_user;
+        return;
+    }
+
+    user* cur = head;
+    while(cur->next != NULL){
+        cur = cur->next;
+    }
+
+    cur->next = new_user;
+    tail = new_user;
+
+}
+
+// prints list of currently connected client
+void print_clients(){
+
+    if(head == NULL){
+        printf("No clients currently connected.\n");
+        return;
+    }
+
+    user* cur = head;
+
+    printf("Currently connected: \n");
+
+    while(cur != NULL){
+        printf("%s (%s)\n", cur->name, cur->ip_addr);
+        cur = cur->next;
+    }
+
+}
+
+// uses fd to find correct user, copies name and color into provided buffers
+void get_info(int fd, char* name, char* color, char* ip_addr){
+
+    if(head == NULL) error("Error: No clients connected.");
+
+    user* cur = head;
+    while(cur != NULL){
+        if(fd == cur->fd){
+            strcpy(name, cur->name);
+            strcpy(color, cur->color);
+            strcpy(ip_addr, cur->ip_addr);
+        }
+        cur = cur->next;
+    }
+
+}
+
+// send message to all users except for the original sender
+void broadcast(int client_fd, char* message){
+
+    if(head == NULL) error("Error: No users connected.");
+
+    // get name & color of sender
+    char name[128];
+    char color[128];
+    char ip_addr[128];
+    get_info(client_fd, name, color, ip_addr);
+
+    // set up message
+    char buffer[512];
+    memset(buffer, 0, 512); 
+    sprintf(buffer, "%s[%s (%s)] %s%s", color, name, ip_addr, message, DEFAULT);
+
+    // traverse through all clients
+    user* cur = head;
+
+    while(cur != NULL){
+
+        // only broadcast to clients that are not the sender
+        if(client_fd != cur->fd){
+            send(cur->fd, buffer, 512, 0);
+        }
+
+        cur = cur->next;
+    }
+
+}
+
+// disconnects the client, removes from linked list and frees memory
+void disconnect(int client_fd){
+
+    // join clients receive thread
+
+    // remove from linked list
+
+    // send departure message
+
+    // free memory
+
+}
+
+// a thread to run this is created for every client that connects
+// waits for messages from client, sends out to everyone else
+void* thread_receive(void* param){
+
+    int client_fd = *((int*) param);
+    
+    char buffer[512];
+    int n;
+
+    while(1){
+
+        memset(buffer, 0, 512);
+        n = recv(client_fd, buffer, 512, 0);
+
+        // client disconnects
+        if(n == 0 || (strcmp(buffer, "\n") == 0)) break;
+
+        /* gets to here totally fine */
+
+        broadcast(client_fd, buffer);
+
+    }
+
+    pthread_exit(EXIT_SUCCESS);
+
+}
+
+// creates a new user struct for client, adds them to linked list
+void create_new_client(char name[128], int* client_fd, char* ip_addr){
+
+    user* new_user = malloc(sizeof(user));
+    
+    new_user->fd = *client_fd;
+    strcpy(new_user->name, name);
+
+    // create new receive thread for client
+    pthread_t receive_id;
+    pthread_create(&receive_id, 0, thread_receive, (void*) client_fd);
+    new_user->tid = receive_id;
+
+    new_user->color = malloc(strlen(COLORS[num_users]) + 1);
+    strcpy(new_user->color, COLORS[num_users]);
+
+    new_user->ip_addr = malloc(strlen(ip_addr) + 1);
+    strcpy(new_user->ip_addr, ip_addr);
+
+    new_user->next = NULL;
+
+    add_at_tail(new_user);
+
+    num_users++;
+
+}
+
+// run by thread to constantly look for and accept new users
+void* thread_accept(void* param){
+
+    int server_fd = *((int*) param);
+
+    while(1){
+
+        struct sockaddr_in client_addr;
+        socklen_t client_len = sizeof(client_addr);
+
+        int client_fd = accept(server_fd, 
+                            (struct sockaddr*) &client_addr, 
+                            &client_len);
+
+        if(client_fd < 0) error("Error: accept() failed.");
+
+        // get name
+        char name[128];
+        name_exchange(name, client_fd);
+
+        // create user pointer for new client and add to list
+        create_new_client(name, &client_fd, inet_ntoa(client_addr.sin_addr));
+
+        // print that they've joined
+        printf("Connected to client: %s (%s)\n", name, inet_ntoa(client_addr.sin_addr));
+
+        // print list of currently connected clients
+        print_clients();
+
+    }
+
+    pthread_exit(EXIT_SUCCESS);
+
+}
+
+int main(int argc, char** argv){
+
+    // create socket
+    int server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if(server_fd < 0) error("Error: socket() failed.");
+
+    // set up & bind socket
+    struct sockaddr_in server_addr;
+    memset(&server_addr, 0, sizeof(server_addr));
+
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(PORT_NUM);
+    server_addr.sin_addr.s_addr = INADDR_ANY;
+
+    int ret_bind = bind(server_fd, (struct sockaddr*) &server_addr, sizeof(server_addr));
+    if(ret_bind == -1) error("Error: bind() failed.");
+
+    // start listening
+    int ret_listen = listen(server_fd, USER_LIMIT);
+    if(ret_listen == -1) error("Error: listen() failed.");
+
+    // start running accept thread
+    pthread_t accept_id;
+    pthread_create(&accept_id, 0, thread_accept, (void*) &server_fd);
+
+    pthread_join(accept_id, NULL);
+
+    // close server
+    close(server_fd);
+
+}
