@@ -76,7 +76,12 @@ void* thread_write(void* param){
 
         if(n == -1) error("Error: send() failed.");
 
-        if(strcpy(buffer, "\n") == 0) break;
+        if(strcmp(buffer, "\n") == 0){
+            printf("Attempting to disconnect...\n");
+            // shutdown the connection
+            shutdown(server_fd, SHUT_RDWR);
+            break;
+        }
         
     }
 
