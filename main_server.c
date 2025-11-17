@@ -21,6 +21,7 @@
 
 char* COLORS[5] = {BLUE, RED, GREEN, MAGENTA, CYAN};
 int color_avail[5] = {0, 0, 0, 0, 0};
+int num_users = 0;
 
 typedef struct _user {
     int fd;
@@ -154,16 +155,69 @@ void broadcast(int client_fd, char* message){
 
 }
 
+// send message from server to all clients
+void broadcast_all_clients(char* message){
+
+    if(head == NULL) error("Error: No users connected.");
+
+    // set up message
+    char buffer[512];
+    memset(buffer, 0, 512); 
+    sprintf(buffer, "[Server] %s", message);
+
+    // traverse through all clients
+    user* cur = head;
+
+    while(cur != NULL){
+        send(cur->fd, buffer, 512, 0);
+        cur = cur->next;
+    }
+
+}
+
 // disconnects the client, removes from linked list and frees memory
 void disconnect(int client_fd){
 
-    // join clients receive thread
+    user* client;
 
-    // remove from linked list
+    if(head == NULL) return;
+
+    // find & remove from linked list
+    if(head->fd == client_fd){
+        // head becomes client->next
+        client = head;
+        head = head->next;
+    } else {
+        // search for the node before disconnecting client
+        user* cur = head;
+        while(cur->next != NULL){
+            if(cur->next->fd == client_fd){
+                client = cur->next;
+                cur->next = client->next;
+                break;
+            }
+            cur = cur->next;
+        }
+    }
+
+    if(client == NULL) error("Error: could not find disconnecting client.");
+
+    num_users--;
 
     // send departure message
+    char buffer[512];
+    sprintf(buffer, "%s (%s) left the room!\n", client->name, client->ip_addr);
+    if(num_users > 0) broadcast_all_clients(buffer);
+
+    // print list of clients to server screen
+    print_clients();
+
+    // set color as available
+    color_avail[client->color_idx] = 0;
 
     // free memory
+    free(client->ip_addr);
+    free(client);
 
 }
 
@@ -182,9 +236,10 @@ void* thread_receive(void* param){
         n = recv(client_fd, buffer, 512, 0);
 
         // client disconnects
-        if(n == 0 || (strcmp(buffer, "\n") == 0)) break;
-
-        /* gets to here totally fine */
+        if(n == 0 || (strcmp(buffer, "\n") == 0)){
+            disconnect(client_fd);
+            break;
+        }
 
         broadcast(client_fd, buffer);
 
@@ -214,7 +269,12 @@ void create_new_client(char name[128], int* client_fd, char* ip_addr){
 
     new_user->next = NULL;
 
+    char buffer[512];
+    sprintf(buffer, "%s (%s) joined the chat room!\n", name, ip_addr);
+    if(num_users > 0) broadcast_all_clients(buffer);
+
     add_at_tail(new_user);
+    num_users++;
 
 }
 
