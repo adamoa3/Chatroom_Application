@@ -9,18 +9,19 @@
 #include <arpa/inet.h>
 
 #define PORT_NUM 10000
-#define USER_LIMIT 5
+#define USER_LIMIT 6
 
 // escape codes for text colors
 #define BLUE "\x1b[34;1m"
 #define RED "\x1b[31;1m"
 #define GREEN "\x1b[32;1m"
+#define YELLOW "\x1b[33;1m"
 #define MAGENTA "\x1b[35;1m"
 #define CYAN "\x1b[36;1m"
 #define DEFAULT "\x1b[0m"
 
-char* COLORS[5] = {BLUE, RED, GREEN, MAGENTA, CYAN};
-int color_avail[5] = {0, 0, 0, 0, 0};
+char* COLORS[USER_LIMIT] = {BLUE, RED, GREEN, MAGENTA, CYAN};
+int color_avail[6] = {0, 0, 0, 0, 0, 0};
 int num_users = 0;
 
 typedef struct _user {
