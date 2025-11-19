@@ -20,23 +20,8 @@ void room_exchange(int server_fd, int flag){
     char buffer[128];
     memset(buffer, 0, 128);
 
-    // client has provided a room number (flag value)
-    if(flag > 0){
-        sprintf(buffer, "%d\n", flag);
-        send(server_fd, buffer, strlen(buffer), 0);
-    }
-
-    // client wants a new room to be created
-    if(flag < 0){
-        sprintf(buffer, "new\n");
-        send(server_fd, buffer, strlen(buffer), 0);
-    }
-
-    // client didn't specify, recieve info from server and send back choice
-    if(flag == 0){
-        sprintf(buffer, "list\n");
-        send(server_fd, buffer, strlen(buffer), 0);
-    }
+    sprintf(buffer, "%d\n", flag);
+    send(server_fd, buffer, strlen(buffer), 0);
 
 }
 
@@ -138,6 +123,7 @@ int main(int argc, char** argv){
 
     // check user input
     if (argc < 2) error("Error: Please enter server IP address.");
+    if (argc != 3) error("Error: Please provide both server IP address and room information.");
 
     // attempt connecting to server
     int server_fd;
@@ -145,13 +131,10 @@ int main(int argc, char** argv){
 
     // room information
     int flag = 0;
-
-    if(argc == 3){
-        if(strcmp("new", argv[2]) == 0){
-            flag = -1;
-        } else {
-            flag = atoi(argv[2]);
-        }
+    if(strcmp("new", argv[2]) == 0){
+        flag = -1;
+    } else {
+        flag = atoi(argv[2]);
     }
     room_exchange(server_fd, flag);
 

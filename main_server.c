@@ -24,6 +24,8 @@ char* COLORS[USER_LIMIT] = {BLUE, RED, YELLOW, GREEN, MAGENTA, CYAN};
 int color_avail[6] = {0, 0, 0, 0, 0, 0};
 int num_users = 0;
 
+int active_rooms = 0;
+
 typedef struct _user {
     int fd;
     int color_idx;
@@ -40,6 +42,11 @@ void error(char* msg){
     exit(EXIT_FAILURE);
 }
 
+int create_room(){
+    active_rooms++;
+    return active_rooms;
+}
+
 // executes the room exchange between client and server
 void room_exchange(int* room_num, int client_fd){
 
@@ -47,33 +54,30 @@ void room_exchange(int* room_num, int client_fd){
     char buffer[128];
     memset(buffer, 0, 128);
     recv(client_fd, buffer, 128, 0);
-    buffer[strlen(buffer) - 1] = 0;
+
+    int num;
+    int ret = sscanf(buffer, "%d\n", &num);
 
     // parse message
 
     // client requests new room
-    if(strcmp(buffer, "new") == 0){
+    if(num < 0){
         printf("client wants new room\n");
-        // create new room
-        // assign number to room_num
+        // create new room + assign to room_num
+        *(room_num) = create_room();
+        printf("using %d\n", *room_num);
         return;
     } 
 
-    // client gave room number
-    if(strcmp(buffer, "list") != 0){
-        
-        int num;
-        int ret = sscanf(buffer, "%d", &num);
-        
-        if(ret == 1){
-            *(room_num) = num;
-            printf("client wants to be in room %d\n", num);
-            return;
-        } 
+    // client gave room number    
+    printf("client wants to be in room %d\n", num);
+    // check if room exists
+    if(num <= active_rooms && num > 0){
+        *(room_num) = num;
+        printf("using %d\n", *room_num);
+        return;
     }
-
-    // client needs list of rooms
-    printf("client wants to see list\n");
+     
     
 }
 
