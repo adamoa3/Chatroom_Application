@@ -20,7 +20,7 @@
 #define CYAN "\x1b[36;1m"
 #define DEFAULT "\x1b[0m"
 
-char* COLORS[USER_LIMIT] = {BLUE, RED, GREEN, MAGENTA, CYAN};
+char* COLORS[USER_LIMIT] = {BLUE, RED, YELLOW, GREEN, MAGENTA, CYAN};
 int color_avail[6] = {0, 0, 0, 0, 0, 0};
 int num_users = 0;
 
