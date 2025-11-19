@@ -27,7 +27,6 @@ int num_users = 0;
 typedef struct _user {
     int fd;
     int color_idx;
-    pthread_t tid;
     char name[128];
     char* ip_addr;
     struct _user* next;
@@ -35,7 +34,6 @@ typedef struct _user {
 
 // use linked list to track all current clients
 user* head = NULL;
-user* tail = NULL;
 
 void error(char* msg){
     perror(msg);
@@ -61,7 +59,6 @@ void add_at_tail(user* new_user){
 
     if(head == NULL){
         head = new_user;
-        tail = new_user;
         return;
     }
 
@@ -71,7 +68,6 @@ void add_at_tail(user* new_user){
     }
 
     cur->next = new_user;
-    tail = new_user;
 
 }
 
@@ -261,7 +257,6 @@ void create_new_client(char name[128], int* client_fd, char* ip_addr){
     // create new receive thread for client
     pthread_t receive_id;
     pthread_create(&receive_id, 0, thread_receive, (void*) client_fd);
-    new_user->tid = receive_id;
 
     new_user->color_idx = get_available_color();
 
