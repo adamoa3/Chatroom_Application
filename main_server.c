@@ -40,6 +40,43 @@ void error(char* msg){
     exit(EXIT_FAILURE);
 }
 
+// executes the room exchange between client and server
+void room_exchange(int* room_num, int client_fd){
+
+    // receive message from client
+    char buffer[128];
+    memset(buffer, 0, 128);
+    recv(client_fd, buffer, 128, 0);
+    buffer[strlen(buffer) - 1] = 0;
+
+    // parse message
+
+    // client requests new room
+    if(strcmp(buffer, "new") == 0){
+        printf("client wants new room\n");
+        // create new room
+        // assign number to room_num
+        return;
+    } 
+
+    // client gave room number
+    if(strcmp(buffer, "list") != 0){
+        
+        int num;
+        int ret = sscanf(buffer, "%d", &num);
+        
+        if(ret == 1){
+            *(room_num) = num;
+            printf("client wants to be in room %d\n", num);
+            return;
+        } 
+    }
+
+    // client needs list of rooms
+    printf("client wants to see list\n");
+    
+}
+
 // executes the name exchange between client and server
 void name_exchange(char name[128], int client_fd){
 
@@ -289,6 +326,10 @@ void* thread_accept(void* param){
                             &client_len);
 
         if(client_fd < 0) error("Error: accept() failed.");
+
+        // room information
+        int room_num;
+        room_exchange(&room_num, client_fd);
 
         // get name
         char name[128];
