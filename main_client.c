@@ -15,6 +15,31 @@ void error(char* msg){
     exit(EXIT_FAILURE);
 }
 
+void room_exchange(int server_fd, int flag){
+
+    char buffer[128];
+    memset(buffer, 0, 128);
+
+    // client has provided a room number (flag value)
+    if(flag > 0){
+        sprintf(buffer, "%d\n", flag);
+        send(server_fd, buffer, strlen(buffer), 0);
+    }
+
+    // client wants a new room to be created
+    if(flag < 0){
+        sprintf(buffer, "new\n");
+        send(server_fd, buffer, strlen(buffer), 0);
+    }
+
+    // client didn't specify, recieve info from server and send back choice
+    if(flag == 0){
+        sprintf(buffer, "list\n");
+        send(server_fd, buffer, strlen(buffer), 0);
+    }
+
+}
+
 void name_exchange(int server_fd){
 
     char name[128];
@@ -117,6 +142,18 @@ int main(int argc, char** argv){
     // attempt connecting to server
     int server_fd;
     connect_to_server(&server_fd, argv[1]);
+
+    // room information
+    int flag = 0;
+
+    if(argc == 3){
+        if(strcmp("new", argv[2]) == 0){
+            flag = -1;
+        } else {
+            flag = atoi(argv[2]);
+        }
+    }
+    room_exchange(server_fd, flag);
 
     // give name to server
     name_exchange(server_fd);
