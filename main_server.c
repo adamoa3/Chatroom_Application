@@ -48,7 +48,7 @@ int create_room(){
 }
 
 // executes the room exchange between client and server
-void room_exchange(int* room_num, int client_fd){
+int room_exchange(int* room_num, int client_fd){
 
     // receive message from client
     char buffer[128];
@@ -66,7 +66,12 @@ void room_exchange(int* room_num, int client_fd){
         // create new room + assign to room_num
         *(room_num) = create_room();
         printf("using %d\n", *room_num);
-        return;
+
+        memset(buffer, 0, 128);
+        sprintf(buffer, "%d\n", *room_num);
+        send(client_fd, buffer, 128, 0);
+
+        return 1;
     } 
 
     // client gave room number    
@@ -75,9 +80,16 @@ void room_exchange(int* room_num, int client_fd){
     if(num <= active_rooms && num > 0){
         *(room_num) = num;
         printf("using %d\n", *room_num);
-        return;
+
+        memset(buffer, 0, 128);
+        sprintf(buffer, "%d\n", *room_num);
+        send(client_fd, buffer, 128, 0);
+
+        return 1;
+    } else {
+        close(client_fd);
+        return 0;
     }
-     
     
 }
 
@@ -333,7 +345,10 @@ void* thread_accept(void* param){
 
         // room information
         int room_num;
-        room_exchange(&room_num, client_fd);
+        int ret = room_exchange(&room_num, client_fd);
+
+        // if room exchange fails, jump to next iteration
+        if(ret == 0) continue;
 
         // get name
         char name[128];

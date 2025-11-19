@@ -23,6 +23,12 @@ void room_exchange(int server_fd, int flag){
     sprintf(buffer, "%d\n", flag);
     send(server_fd, buffer, strlen(buffer), 0);
 
+    memset(buffer, 0, 128);
+    if(recv(server_fd, buffer, 128, 0) == 0){
+        printf("The given room number does not exist on the server.\n");
+        exit(EXIT_FAILURE);
+    }
+
 }
 
 void name_exchange(int server_fd){
