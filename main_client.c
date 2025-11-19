@@ -15,7 +15,7 @@ void error(char* msg){
     exit(EXIT_FAILURE);
 }
 
-void room_exchange(int server_fd, int flag){
+int room_exchange(int server_fd, int flag){
 
     char buffer[128];
     memset(buffer, 0, 128);
@@ -28,6 +28,10 @@ void room_exchange(int server_fd, int flag){
         printf("The given room number does not exist on the server.\n");
         exit(EXIT_FAILURE);
     }
+
+    int num;
+    sscanf(buffer, "%d\n", &num);
+    return num;
 
 }
 
@@ -142,7 +146,8 @@ int main(int argc, char** argv){
     } else {
         flag = atoi(argv[2]);
     }
-    room_exchange(server_fd, flag);
+    int room = room_exchange(server_fd, flag);
+    printf("Connected to %s with room number %d\n", argv[1], room);
 
     // give name to server
     name_exchange(server_fd);

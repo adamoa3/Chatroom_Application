@@ -34,8 +34,15 @@ typedef struct _user {
     struct _user* next;
 } user;
 
+typedef struct _room {
+    int id;
+    user* users;
+    struct _room* next;
+} room;
+
 // use linked list to track all current clients
 user* head = NULL;
+room* room_head = NULL;
 
 void error(char* msg){
     perror(msg);
@@ -43,8 +50,15 @@ void error(char* msg){
 }
 
 int create_room(){
+
     active_rooms++;
+
+    room* new_room = malloc(sizeof(room));
+    new_room->id = active_rooms;
+    new_room->next = NULL;
+
     return active_rooms;
+
 }
 
 // executes the room exchange between client and server
