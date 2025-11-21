@@ -15,6 +15,26 @@ void error(char* msg){
     exit(EXIT_FAILURE);
 }
 
+int room_exchange(int server_fd, int flag){
+
+    char buffer[128];
+    memset(buffer, 0, 128);
+
+    sprintf(buffer, "%d\n", flag);
+    send(server_fd, buffer, strlen(buffer), 0);
+
+    memset(buffer, 0, 128);
+    if(recv(server_fd, buffer, 128, 0) == 0){
+        printf("The given room number does not exist on the server, or the room is full.\n");
+        exit(EXIT_FAILURE);
+    }
+
+    int num;
+    sscanf(buffer, "%d\n", &num);
+    return num;
+
+}
+
 void name_exchange(int server_fd){
 
     char name[128];
@@ -113,10 +133,28 @@ int main(int argc, char** argv){
 
     // check user input
     if (argc < 2) error("Error: Please enter server IP address.");
+    if (argc != 3) error("Error: Please provide both server IP address and room information.");
 
     // attempt connecting to server
     int server_fd;
     connect_to_server(&server_fd, argv[1]);
+
+    // room information
+    if(argc == 3){
+        int flag = 0;
+        if(strcmp("new", argv[2]) == 0){
+            flag = -1;
+        } else {
+            flag = atoi(argv[2]);
+        }
+        int room = room_exchange(server_fd, flag) + 1;
+        printf("Connected to %s with room number %d\n", argv[1], room);
+    } else {
+
+        // recieve room description from server
+
+    }
+    
 
     // give name to server
     name_exchange(server_fd);
