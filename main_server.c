@@ -23,10 +23,6 @@
 #define DEFAULT "\x1b[0m"
 
 char* COLORS[USER_LIMIT] = {BLUE, RED, YELLOW, GREEN, MAGENTA, CYAN};
-int color_avail[6] = {0, 0, 0, 0, 0, 0};
-int num_users = 0;
-
-int active_rooms = 0;
 
 typedef struct _user {
     int fd;
@@ -51,6 +47,7 @@ struct thread_args {
 // use linked list to track all current clients, and array to track rooms
 //user* head = NULL;
 room rooms[ROOM_LIMIT];
+int active_rooms = 0;
 
 void error(char* msg){
     perror(msg);
@@ -71,18 +68,6 @@ void initialize_rooms(){
     }
 }
 
-void print_active_rooms(){
-
-    for(int i = 0; i < ROOM_LIMIT; i++){
-
-        if(rooms[i].active){
-            printf("Room %d: %d people\n", i + 1, rooms[i].user_count);
-        }
-
-    }
-    
-}
-
 void print_room(int room_num){
 
     user* cur = rooms[room_num].users;
@@ -91,6 +76,15 @@ void print_room(int room_num){
         cur = cur->next;
     }
 
+}
+
+void print_active_rooms(){
+    for(int i = 0; i < ROOM_LIMIT; i++){
+        if(rooms[i].active){
+            printf("Room %d: %d people\n", i + 1, rooms[i].user_count);
+            print_room(i);
+        }
+    }
 }
 
 // activats a new room and returns its number
@@ -118,7 +112,6 @@ int room_exchange(int* room_num, int client_fd){
     if(num < 0){
         // create new room + assign to room_num
         *(room_num) = activate_new_room();
-        printf("using %d\n", *room_num);
 
         memset(buffer, 0, 128);
         sprintf(buffer, "%d\n", *room_num);
@@ -131,10 +124,9 @@ int room_exchange(int* room_num, int client_fd){
     // convert num to index
     num = num - 1;
 
-    // check if room exists
+    // check if room exists and isn't at capacity
     if(num < active_rooms && rooms[num].user_count < USER_LIMIT){
         *(room_num) = num;
-        printf("using %d\n", *room_num);
 
         memset(buffer, 0, 128);
         sprintf(buffer, "%d\n", *room_num);
@@ -173,18 +165,6 @@ void get_info_room(int room_num, int fd, char* name, char* ip_addr, int* color_i
             break;
         }
         cur = cur->next;
-    }
-
-}
-
-// returns the index of first available color, marks it as taken
-int get_available_color(){
-
-    for(int i = 0; i < USER_LIMIT; i++){
-        if(color_avail[i] == 0){
-            color_avail[i] = 1;
-            return i;
-        }
     }
 
 }
@@ -281,13 +261,12 @@ void remove_from_room(int client_fd, int room_num){
     sprintf(buffer, "%s (%s) left the room!\n", client->name, client->ip_addr);
     if(rooms[room_num].user_count > 0) server_to_room(buffer, room_num);
 
-
     // set color as available
     rooms[room_num].color_avail[client->color_idx] = 0;
 
     // print remaining users on screen
+    printf("Disconnected from client: %s (%s)\n", client->name, client->ip_addr);
     print_active_rooms();
-    print_room(room_num);
 
     // free memory
     free(client->ip_addr);
@@ -314,7 +293,6 @@ void* thread_receive(void* param){
 
         // client disconnects
         if(n == 0 || (strcmp(buffer, "\n") == 0)){
-            //disconnect(client_fd, room_num);
             remove_from_room(client_fd, room_num);
             break;
         }
@@ -370,21 +348,19 @@ void create_new_client(char name[128], int* client_fd, char* ip_addr, int room_n
     new_user->next = NULL;
 
     add_to_room(new_user, room_num);
-    printf("Users in room %d:\n", room_num);
-    print_room(room_num);
 
     char buffer[512];
     sprintf(buffer, "%s (%s) joined the chat room!\n", name, ip_addr);
-    if(num_users > 0) server_to_room(buffer, room_num);
-
-    num_users++;
+    if(rooms[room_num].user_count > 0) server_to_room(buffer, room_num);
 
 }
 
 // run by thread to constantly look for and accept new users
 void* thread_accept(void* param){
 
-    int server_fd = *((int*) param);
+    struct thread_args* args = (struct thread_args*) param;
+    int server_fd =args->fd;
+    free(args);
 
     while(1){
 
@@ -448,7 +424,9 @@ int main(int argc, char** argv){
 
     // start running accept thread
     pthread_t accept_id;
-    pthread_create(&accept_id, 0, thread_accept, (void*) &server_fd);
+    struct thread_args* args = malloc(sizeof(struct thread_args));
+    args->fd = server_fd;
+    pthread_create(&accept_id, 0, thread_accept, (void*) args);
 
     pthread_join(accept_id, NULL);
 
