@@ -9,7 +9,9 @@
 #include <arpa/inet.h>
 
 #define PORT_NUM 10000
+
 #define USER_LIMIT 6
+#define ROOM_LIMIT 10
 
 // escape codes for text colors
 #define BLUE "\x1b[34;1m"
@@ -35,30 +37,68 @@ typedef struct _user {
 } user;
 
 typedef struct _room {
-    int id;
+    int active;
+    int user_count;
+    int color_avail[6];
     user* users;
-    struct _room* next;
 } room;
 
-// use linked list to track all current clients
-user* head = NULL;
-room* room_head = NULL;
+struct thread_args {
+    int fd;
+    int room_num;
+};
+
+// use linked list to track all current clients, and array to track rooms
+//user* head = NULL;
+room rooms[ROOM_LIMIT];
 
 void error(char* msg){
     perror(msg);
     exit(EXIT_FAILURE);
 }
 
-int create_room(){
+// initializes all rooms in room array
+// all rooms start "inactive", are activared when a client uses "new"
+void initialize_rooms(){
+    for(int i = 0; i < ROOM_LIMIT; i++){
+        rooms[i].active = 0;
+        rooms[i].user_count = 0;
+        rooms[i].users = NULL;
 
+        for(int j = 0; j < 6; j++){
+            rooms[i].color_avail[j] = 0;
+        }
+    }
+}
+
+void print_active_rooms(){
+
+    for(int i = 0; i < ROOM_LIMIT; i++){
+
+        if(rooms[i].active){
+            printf("Room %d: %d people\n", i + 1, rooms[i].user_count);
+        }
+
+    }
+    
+}
+
+void print_room(int room_num){
+
+    user* cur = rooms[room_num].users;
+    while(cur != NULL){
+        printf("\t%s (%s)\n", cur->name, cur->ip_addr);
+        cur = cur->next;
+    }
+
+}
+
+// activats a new room and returns its number
+int activate_new_room(){
+    int idx = active_rooms;
+    rooms[idx].active = 1;
     active_rooms++;
-
-    room* new_room = malloc(sizeof(room));
-    new_room->id = active_rooms;
-    new_room->next = NULL;
-
-    return active_rooms;
-
+    return idx;
 }
 
 // executes the room exchange between client and server
@@ -76,9 +116,8 @@ int room_exchange(int* room_num, int client_fd){
 
     // client requests new room
     if(num < 0){
-        printf("client wants new room\n");
         // create new room + assign to room_num
-        *(room_num) = create_room();
+        *(room_num) = activate_new_room();
         printf("using %d\n", *room_num);
 
         memset(buffer, 0, 128);
@@ -89,9 +128,11 @@ int room_exchange(int* room_num, int client_fd){
     } 
 
     // client gave room number    
-    printf("client wants to be in room %d\n", num);
+    // convert num to index
+    num = num - 1;
+
     // check if room exists
-    if(num <= active_rooms && num > 0){
+    if(num < active_rooms && rooms[num].user_count < USER_LIMIT){
         *(room_num) = num;
         printf("using %d\n", *room_num);
 
@@ -121,53 +162,15 @@ void name_exchange(char name[128], int client_fd){
 
 }
 
-// add new user to tail of linked list
-void add_at_tail(user* new_user){
+void get_info_room(int room_num, int fd, char* name, char* ip_addr, int* color_idx){
 
-    if(head == NULL){
-        head = new_user;
-        return;
-    }
-
-    user* cur = head;
-    while(cur->next != NULL){
-        cur = cur->next;
-    }
-
-    cur->next = new_user;
-
-}
-
-// prints list of currently connected client
-void print_clients(){
-
-    if(head == NULL){
-        printf("No clients currently connected.\n");
-        return;
-    }
-
-    user* cur = head;
-
-    printf("Currently connected: \n");
-
-    while(cur != NULL){
-        printf("%s (%s)\n", cur->name, cur->ip_addr);
-        cur = cur->next;
-    }
-
-}
-
-// uses fd to find correct user, copies name and color into provided buffers
-void get_info(int fd, char* name, int* color_idx, char* ip_addr){
-
-    if(head == NULL) error("Error: No clients connected.");
-
-    user* cur = head;
+    user* cur = rooms[room_num].users;
     while(cur != NULL){
         if(fd == cur->fd){
             strcpy(name, cur->name);
             *color_idx = cur->color_idx;
             strcpy(ip_addr, cur->ip_addr);
+            break;
         }
         cur = cur->next;
     }
@@ -186,16 +189,23 @@ int get_available_color(){
 
 }
 
-// send message to all users except for the original sender
-void broadcast(int client_fd, char* message){
+// does same as above but for individual rooms
+int get_color_room(int room_num){
+    for(int i = 0; i < USER_LIMIT; i++){
+        if(rooms[room_num].color_avail[i] == 0){
+            rooms[room_num].color_avail[i] = 1;
+            return i;
+        }
+    }
+}
 
-    if(head == NULL) error("Error: No users connected.");
+// send message to all users except original sender (replace broadcast)
+void broadcast_to_room(int client_fd, char* message, int room_num){
 
-    // get name & color of sender
-    char name[128];
     int color_idx;
+    char name[128];
     char ip_addr[128];
-    get_info(client_fd, name, &color_idx, ip_addr);
+    get_info_room(room_num, client_fd, name, ip_addr, &color_idx);
 
     char* color = COLORS[color_idx];
 
@@ -205,7 +215,7 @@ void broadcast(int client_fd, char* message){
     sprintf(buffer, "%s[%s (%s)] %s%s", color, name, ip_addr, message, DEFAULT);
 
     // traverse through all clients
-    user* cur = head;
+    user* cur = rooms[room_num].users;
 
     while(cur != NULL){
 
@@ -217,12 +227,11 @@ void broadcast(int client_fd, char* message){
         cur = cur->next;
     }
 
+
 }
 
-// send message from server to all clients
-void broadcast_all_clients(char* message){
-
-    if(head == NULL) error("Error: No users connected.");
+// send message from server to all clients in room
+void server_to_room(char* message, int room_num){
 
     // set up message
     char buffer[512];
@@ -230,7 +239,7 @@ void broadcast_all_clients(char* message){
     sprintf(buffer, "[Server] %s", message);
 
     // traverse through all clients
-    user* cur = head;
+    user* cur = rooms[room_num].users;
 
     while(cur != NULL){
         send(cur->fd, buffer, 512, 0);
@@ -239,21 +248,20 @@ void broadcast_all_clients(char* message){
 
 }
 
-// disconnects the client, removes from linked list and frees memory
-void disconnect(int client_fd){
+void remove_from_room(int client_fd, int room_num){
 
     user* client;
 
-    if(head == NULL) return;
+    if(rooms[room_num].users == NULL) return;
 
     // find & remove from linked list
-    if(head->fd == client_fd){
+    if(rooms[room_num].users->fd == client_fd){
         // head becomes client->next
-        client = head;
-        head = head->next;
+        client = rooms[room_num].users;
+        rooms[room_num].users = rooms[room_num].users->next;
     } else {
         // search for the node before disconnecting client
-        user* cur = head;
+        user* cur = rooms[room_num].users;
         while(cur->next != NULL){
             if(cur->next->fd == client_fd){
                 client = cur->next;
@@ -266,18 +274,20 @@ void disconnect(int client_fd){
 
     if(client == NULL) error("Error: could not find disconnecting client.");
 
-    num_users--;
+    rooms[room_num].user_count--;
 
     // send departure message
     char buffer[512];
     sprintf(buffer, "%s (%s) left the room!\n", client->name, client->ip_addr);
-    if(num_users > 0) broadcast_all_clients(buffer);
+    if(rooms[room_num].user_count > 0) server_to_room(buffer, room_num);
 
-    // print list of clients to server screen
-    print_clients();
 
     // set color as available
-    color_avail[client->color_idx] = 0;
+    rooms[room_num].color_avail[client->color_idx] = 0;
+
+    // print remaining users on screen
+    print_active_rooms();
+    print_room(room_num);
 
     // free memory
     free(client->ip_addr);
@@ -289,7 +299,10 @@ void disconnect(int client_fd){
 // waits for messages from client, sends out to everyone else
 void* thread_receive(void* param){
 
-    int client_fd = *((int*) param);
+    struct thread_args* args = (struct thread_args*) param;
+    int client_fd = args->fd;
+    int room_num = args->room_num;
+    free(args);
     
     char buffer[512];
     int n;
@@ -301,11 +314,12 @@ void* thread_receive(void* param){
 
         // client disconnects
         if(n == 0 || (strcmp(buffer, "\n") == 0)){
-            disconnect(client_fd);
+            //disconnect(client_fd, room_num);
+            remove_from_room(client_fd, room_num);
             break;
         }
 
-        broadcast(client_fd, buffer);
+        broadcast_to_room(client_fd, buffer, room_num);
 
     }
 
@@ -313,8 +327,27 @@ void* thread_receive(void* param){
 
 }
 
+void add_to_room(user* new_user, int room_num){
+    
+    // increase user count
+    rooms[room_num].user_count++;
+
+    // add user to linked list
+    if(rooms[room_num].users == NULL){
+        rooms[room_num].users = new_user;
+    } else {
+        // loop through to the end and add it
+        user* cur = rooms[room_num].users;
+        while(cur->next != NULL){
+            cur = cur->next;
+        }
+        cur->next = new_user;
+    }
+
+}
+
 // creates a new user struct for client, adds them to linked list
-void create_new_client(char name[128], int* client_fd, char* ip_addr){
+void create_new_client(char name[128], int* client_fd, char* ip_addr, int room_num){
 
     user* new_user = malloc(sizeof(user));
     
@@ -323,20 +356,27 @@ void create_new_client(char name[128], int* client_fd, char* ip_addr){
 
     // create new receive thread for client
     pthread_t receive_id;
-    pthread_create(&receive_id, 0, thread_receive, (void*) client_fd);
+    struct thread_args* args = malloc(sizeof(struct thread_args));
+    args->fd = *client_fd;
+    args->room_num = room_num;
+    pthread_create(&receive_id, 0, thread_receive, (void*) args);
 
-    new_user->color_idx = get_available_color();
+    //new_user->color_idx = get_available_color();
+    new_user->color_idx = get_color_room(room_num);
 
     new_user->ip_addr = malloc(strlen(ip_addr) + 1);
     strcpy(new_user->ip_addr, ip_addr);
 
     new_user->next = NULL;
 
+    add_to_room(new_user, room_num);
+    printf("Users in room %d:\n", room_num);
+    print_room(room_num);
+
     char buffer[512];
     sprintf(buffer, "%s (%s) joined the chat room!\n", name, ip_addr);
-    if(num_users > 0) broadcast_all_clients(buffer);
+    if(num_users > 0) server_to_room(buffer, room_num);
 
-    add_at_tail(new_user);
     num_users++;
 
 }
@@ -369,13 +409,13 @@ void* thread_accept(void* param){
         name_exchange(name, client_fd);
 
         // create user pointer for new client and add to list
-        create_new_client(name, &client_fd, inet_ntoa(client_addr.sin_addr));
+        create_new_client(name, &client_fd, inet_ntoa(client_addr.sin_addr), room_num);
 
         // print that they've joined
         printf("Connected to client: %s (%s)\n", name, inet_ntoa(client_addr.sin_addr));
 
         // print list of currently connected clients
-        print_clients();
+        print_active_rooms();
 
     }
 
@@ -384,6 +424,8 @@ void* thread_accept(void* param){
 }
 
 int main(int argc, char** argv){
+
+    initialize_rooms();
 
     // create socket
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);

@@ -25,7 +25,7 @@ int room_exchange(int server_fd, int flag){
 
     memset(buffer, 0, 128);
     if(recv(server_fd, buffer, 128, 0) == 0){
-        printf("The given room number does not exist on the server.\n");
+        printf("The given room number does not exist on the server, or the room is full.\n");
         exit(EXIT_FAILURE);
     }
 
@@ -140,14 +140,21 @@ int main(int argc, char** argv){
     connect_to_server(&server_fd, argv[1]);
 
     // room information
-    int flag = 0;
-    if(strcmp("new", argv[2]) == 0){
-        flag = -1;
+    if(argc == 3){
+        int flag = 0;
+        if(strcmp("new", argv[2]) == 0){
+            flag = -1;
+        } else {
+            flag = atoi(argv[2]);
+        }
+        int room = room_exchange(server_fd, flag) + 1;
+        printf("Connected to %s with room number %d\n", argv[1], room);
     } else {
-        flag = atoi(argv[2]);
+
+        // recieve room description from server
+
     }
-    int room = room_exchange(server_fd, flag);
-    printf("Connected to %s with room number %d\n", argv[1], room);
+    
 
     // give name to server
     name_exchange(server_fd);
