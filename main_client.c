@@ -38,45 +38,8 @@ int room_exchange(int server_fd, int flag){
 
 int name_exchange(int server_fd){
 
-    /*
-    char name[128];
-    int n;
-
-    // get name message
-    do {
-        memset(name, 0, 128);
-        recv(server_fd, name, 128, 0);
-    } while (strcmp(name, "ENTER_NAME\n") != 0);
-    
-    printf("Please enter your name: ");
-    fflush(stdout);
-
-    if(n < 0) error("Eror: recv() failed.\n");
-
-    // send name
-    memset(name, 0, 128);
-    fgets(name, 128, stdin);
-    send(server_fd, name, strlen(name), 0);
-
-    */
-
     char buf[128];
     int n;
-
-    // wait for ENTER_NAME
-    /*
-    printf("CLIENT: waiting for ENTER_NAME...\n");
-    while (1) {
-        n = recv(server_fd, buf, sizeof(buf) - 1, 0);
-        printf("DEBUG: recv returned %d bytes\n", n);
-        if (n <= 0) return -1; // server closed or error
-
-        buf[n] = 0; // null-terminate
-
-        if (strstr(buf, "ENTER_NAME") != NULL)
-            break;
-    }
-            */
 
     printf("Please enter your name: ");
     fflush(stdout);
@@ -225,7 +188,6 @@ int main(int argc, char** argv){
 
     // check user input
     if (argc < 2) error("Error: Please enter server IP address.");
-    //if (argc != 3) error("Error: Please provide both server IP address and room information.");
 
     // attempt connecting to server
     int server_fd;
@@ -251,8 +213,6 @@ int main(int argc, char** argv){
     
     // give name to server
     name_exchange(server_fd);
-
-    printf("name exchange complete\n");
 
     // create threads
     pthread_t read_id;

@@ -154,7 +154,6 @@ int room_exchange(int* room_num, int client_fd){
 
     if(strcmp(buffer, "info") == 0){
         num = send_info(client_fd);
-        printf("num is %d\n", num);
     } else {
         int ret = sscanf(buffer, "%d\n", &num);
     }
@@ -196,33 +195,15 @@ int room_exchange(int* room_num, int client_fd){
 // executes the name exchange between client and server
 void name_exchange(char name[128], int client_fd){
 
-    // send protocol message
-    /*
-    send(client_fd, "ENTER_NAME\n", 11, 0);
-    memset(name, 0, 128);
-    recv(client_fd, name, 128, 0);
-    printf("name is: %s\n", name);
-    name[strlen(name) - 1] = 0;
-    */
-
-
-    send(client_fd, "ENTER_NAME\n", strlen("ENTER_NAME\n"), 0);
-
-    printf("SERVER: waiting for name...\n");
-
     int n = recv(client_fd, name, 128, 0);
     if (n <= 0) return; // client disconnected
 
     if(name[n-1] == '\n') name[n - 1] = 0;
 
-    printf("name is: %s\n", name);
-
-
 }
 
 // gets info from a certain client given its file descriptor and room number
 void get_info_room(int room_num, int fd, char* name, char* ip_addr, int* color_idx){
-
     user* cur = rooms[room_num].users;
     while(cur != NULL){
         if(fd == cur->fd){
@@ -233,7 +214,6 @@ void get_info_room(int room_num, int fd, char* name, char* ip_addr, int* color_i
         }
         cur = cur->next;
     }
-
 }
 
 // fetches the index of the next available color in the given room
@@ -339,6 +319,7 @@ void remove_from_room(int client_fd, int room_num){
     // free memory
     free(client->ip_addr);
     free(client);
+    close(client_fd);
 
 }
 
